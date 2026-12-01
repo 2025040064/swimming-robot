@@ -1,0 +1,14 @@
+{
+  "nonmanifold_edges": 0,
+  "connected_shells": 1,
+  "dimensions_mm": [
+    220.0,
+    219.2,
+    116.5
+  ],
+  "hooks": 2,
+  "hook_inner_diameter_mm": 6.5,
+  "hook_openings": "left -X, right +X",
+  "net_rail_axis_spacing_mm": 120,
+  "saved": true
+}

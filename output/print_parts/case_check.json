@@ -1,0 +1,12 @@
+{
+  "vertices": 3517,
+  "faces": 1858,
+  "nonmanifold_edges": 0,
+  "connected_shells": 1,
+  "dimensions_mm": [
+    220.0,
+    219.2,
+    111.0
+  ],
+  "exported": true
+}

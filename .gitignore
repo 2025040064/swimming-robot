@@ -49,3 +49,9 @@ desktop.ini
 Objects/
 Listings/
 .vscode/
+#大体积媒体与临时文件
+*.mp4
+*.mp4.*
+*.zip
+*.blend1
+output/video_presentation/

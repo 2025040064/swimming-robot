@@ -1,0 +1,275 @@
+import bpy
+import bmesh
+import json
+import math
+from mathutils import Vector
+from pathlib import Path
+
+output = Path(__file__).resolve().parent
+source = output.parent / 'core_v4' / '船体核心舱_抽拉盖_超声波_合盖.blend'
+bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=True)
+scene = bpy.context.scene
+work = bpy.data.collections.new('Core fabrication geometry')
+scene.collection.children.link(work)
+shell_material = bpy.data.materials['Core enclosure']
+hook_material = bpy.data.materials.new('Net hooks - teal')
+hook_material.diffuse_color = (0.035, 0.35, 0.30, 1)
+hook_material.use_nodes = True
+hook_material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value = hook_material.diffuse_color
+
+
+def link(obj):
+    for collection in list(obj.users_collection):
+        collection.objects.unlink(obj)
+    work.objects.link(obj)
+    return obj
+
+
+def box(name, position, dimensions):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=position)
+    obj = link(bpy.context.object)
+    obj.name = name
+    obj.dimensions = dimensions
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    obj.data.materials.append(shell_material)
+    return obj
+
+
+def cylinder(position, radius, depth, axis='Z'):
+    rotation = (math.pi / 2, 0, 0) if axis == 'Y' else (0, 0, 0)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=radius, depth=depth,
+                                       location=position, rotation=rotation)
+    return link(bpy.context.object)
+
+
+def mesh_object(name, vertices, faces, material):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    work.objects.link(obj)
+    mesh.materials.append(material)
+    return obj
+
+
+def prism(name, section, limits, axis):
+    # Extrude a closed section in XZ (along Y) or YZ (along X).
+    if axis == 'Y':
+        vertices = [(u, t, z) for t in limits for u, z in section]
+    else:
+        vertices = [(t, u, z) for t in limits for u, z in section]
+    count = len(section)
+    faces = [tuple(reversed(range(count))), tuple(range(count, 2 * count))]
+    for index in range(count):
+        nxt = (index + 1) % count
+        faces.append((index, nxt, nxt + count, index + count))
+    return mesh_object(name, vertices, faces, shell_material)
+
+
+def apply_boolean(target, operand, operation):
+    bpy.context.view_layer.objects.active = target
+    modifier = target.modifiers.new(operation, 'BOOLEAN')
+    modifier.operation = operation
+    modifier.solver = 'MANIFOLD'
+    modifier.object = operand
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    bpy.data.objects.remove(operand, do_unlink=True)
+
+
+def join(operand):
+    name = operand.name
+    apply_boolean(body, operand, 'UNION')
+    if __import__('os').environ.get('CORE_MESH_DEBUG'):
+        test = bmesh.new(); test.from_mesh(body.data)
+        print('AFTER', name, sum(not edge.is_manifold for edge in test.edges), flush=True)
+        test.free()
+
+
+def cut(operand):
+    apply_boolean(body, operand, 'DIFFERENCE')
+
+
+def copy_mesh(name):
+    original = bpy.data.objects[name]
+    evaluated = original.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    obj = bpy.data.objects.new(name, bpy.data.meshes.new_from_object(evaluated))
+    work.objects.link(obj)
+    obj.matrix_world = original.matrix_world.copy()
+    return obj
+
+
+body = box('Core body - six outward hooks', (0, .015, .096), (.170, .170, .082))
+cut(box('Interior', (0, .015, .1015), (.167, .167, .090)))
+cut(box('Optical window', (0, .09925, .108), (.048, .010, .038)))
+for x in (-.047, -.018, .018, .047):
+    cut(cylinder((x, -.06925, .091), .004, .012, 'Y'))
+for x in (-.065, 0, .065):
+    cut(cylinder((x, .09925, .070), .004, .012, 'Y'))
+
+for x in (-.0585, .0345):
+    for y in (-.0515, .0415):
+        join(cylinder((x, y, .0763), .004, .0406))
+    join(box('Long PCB brace', (x, -.005, .059), (.006, .093, .003)))
+for y in (-.0515, .0415):
+    join(box('Cross PCB brace', (-.012, y, .059), (.093, .006, .003)))
+for x in (-.0585, .0345):
+    for y in (-.0515, .0415):
+        cut(cylinder((x, y, .0945), .0019, .006))
+for x in (-.0325, .0325):
+    join(cylinder((x, .0535, .0585), .004, .0045))
+    cut(cylinder((x, .0535, .0598), .0019, .0039))
+
+# Two flat 40 mm pads, with 220 mm between the inside edges. The gussets meet
+# the pads along their tops and overlap the case wall without entering its cavity.
+for sign, probe in ((-1, 1), (1, 3)):
+    for y in (-.025, .0325, .086):
+        section = [(sign * x, z) for x, z in ((.084, .054), (.084, .072),
+                   (.091, .072), (.129, .037), (.115, .037))]
+        join(prism('Side load gusset', section, (y - .006, y + .006), 'Y'))
+    join(box('Flat foam contact pad', (sign * .130, .0555, .0365), (.040, .191, .003)))
+    plate = copy_mesh(f'ULTRASONIC {probe} holder with 19mm opening')
+    plate.location.x += sign * .034
+    # Full 28 x 3 mm bearing under the probe plate, clear of the 19 mm bore.
+    foot = box('Full-width side probe foot', (sign * .130, .139, .0465), (.028, .008, .019))
+    foot.rotation_euler.z = plate.rotation_euler.z
+    bpy.context.view_layer.update()
+    join(foot)
+    join(plate)
+
+# Wide tapered root overlaps 28 x 9 mm of the lower front wall, just under
+# the cable port. It meets the original probe arm over a broad area.
+join(prism('Full-width front bracket root', [(.0988, .037), (.121, .037), (.121, .040),
+           (.114, .040), (.101, .064), (.0988, .064)], (-.014, .014), 'X'))
+join(copy_mesh('Center sensor support under body'))
+join(copy_mesh('ULTRASONIC 2 holder with 19mm opening'))
+
+for sign in (-1, 1):
+    join(box('Lower lid guide', (sign * .089, .013, .1373), (.010, .174, .001)))
+    join(box('Outer lid guide', (sign * .0915, .013, .139), (.003, .174, .004)))
+    join(box('Upper lid guide', (sign * .089, .013, .1407), (.010, .174, .001)))
+join(box('Lid travel stop', (0, -.0733, .139), (.174, .002, .005)))
+
+
+def make_hook(x, y, sign):
+    steps = 64
+    stride = steps + 1
+    angles = [math.radians(40 + 280 * i / steps) for i in range(stride)]
+    vertices = [(x + sign * radius * math.cos(angle), side, .0305 + radius * math.sin(angle))
+                for side in (y - .0017, y + .0017) for radius in (.00325, .0055) for angle in angles]
+    faces = []
+    for i in range(steps):
+        j = i + 1
+        faces.extend([(i, j, stride + j, stride + i), (2 * stride + i, 3 * stride + i, 3 * stride + j, 2 * stride + j),
+                      (i, 2 * stride + i, 2 * stride + j, j), (stride + i, stride + j, 3 * stride + j, 3 * stride + i)])
+    faces.extend([(0, stride, 3 * stride, 2 * stride),
+                  (steps, 2 * stride + steps, 3 * stride + steps, stride + steps)])
+    return mesh_object('Outboard-opening C hook', vertices, faces, hook_material)
+
+
+hook_rows = (-.035, .020, .085)
+for sign in (-1, 1):
+    x = sign * .060
+    for y in hook_rows:
+        stem = cylinder((x, y, .044), .0022, .020)
+        stem.data.materials.append(hook_material)
+        bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=.0021, radius2=.0044,
+                                        depth=.0055, location=(x, y, .05325))
+        root = link(bpy.context.object)
+        root.data.materials.append(hook_material)
+        join(root)
+        join(stem)
+        join(make_hook(x, y, sign))
+
+bpy.context.view_layer.update()
+bm = bmesh.new()
+bm.from_mesh(body.data)
+nonmanifold = sum(not edge.is_manifold for edge in bm.edges)
+unseen = set(bm.verts)
+components = 0
+while unseen:
+    components += 1
+    queue = [unseen.pop()]
+    while queue:
+        vertex = queue.pop()
+        for edge in vertex.link_edges:
+            neighbor = edge.other_vert(vertex)
+            if neighbor in unseen:
+                unseen.remove(neighbor)
+                queue.append(neighbor)
+volume = bm.calc_volume(signed=True) * 1e6
+bm.free()
+assert nonmanifold == 0 and components == 1, (nonmanifold, components)
+
+
+def ray(origin, direction, distance):
+    return body.ray_cast(body.matrix_world.inverted() @ Vector(origin), Vector(direction), distance=distance)[0]
+
+
+for sign in (-1, 1):
+    for y in hook_rows:
+        center = (sign * .060, y, .0305)
+        assert not ray(center, (sign, 0, 0), .007) and ray(center, (-sign, 0, 0), .007)
+    # Sample across the flat lower pad at three longitudinal stations.
+    for x in (.1105, .130, .1495):
+        for y in (-.030, .050, .145):
+            assert ray((sign * x, y, .034), (0, 0, 1), .004)
+for x in (-.065, 0, .065):
+    assert not ray((x, .104, .070), (0, -1, 0), .008)
+for x, z, angle in ((-.130, .069, 20), (0, .050, 0), (.130, .069, -20)):
+    a = math.radians(angle)
+    normal = Vector((-math.sin(a), math.cos(a), 0))
+    pivot = Vector((x, .139, z))
+    assert not ray(pivot + normal * .005, -normal, .010)
+# Confirm there is solid root material immediately below the front wall throughout the contact width.
+for x in (-.0135, 0, .0135):
+    assert ray((x, .110, .061), (0, -1, 0), .012)
+
+assert abs(body.dimensions.x - .300) < .00002
+print('CORE_CHECK', json.dumps({'mm': [round(d * 1000, 2) for d in body.dimensions],
+      'volume_cm3': round(volume, 2), 'closed_components': components, 'hooks': 6}))
+
+lid = bpy.data.objects['SLIDING LID - opens toward bow +Y']
+for obj in list(scene.objects):
+    if obj not in (body, lid):
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+
+def frame(obj, focus, direction, distance):
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type == 'VIEW_3D':
+                viewport = area.spaces.active
+                viewport.shading.type = 'SOLID'
+                viewport.shading.color_type = 'MATERIAL'
+                viewport.overlay.show_extras = False
+                viewport.region_3d.view_location = Vector(focus)
+                viewport.region_3d.view_rotation = Vector(direction).to_track_quat('Z', 'Y')
+                viewport.region_3d.view_distance = distance
+                viewport.region_3d.view_perspective = 'ORTHO'
+
+
+# Store the lid as a separate, editable file at print-bed height.
+for collection in list(lid.users_collection):
+    collection.objects.unlink(lid)
+work.objects.link(lid)
+lid.parent = None
+lid.location = (0, 0, .00075)
+lid.hide_set(False)
+lid.name = 'Sliding lid 174 × 174 × 1.5 mm'
+work.objects.unlink(body)
+frame(lid, (0, 0, 0), (.3, .45, .9), .28)
+assert len(scene.objects) == 1
+bpy.ops.wm.save_as_mainfile(filepath=str(output / '抽拉盖_单独.blend'))
+work.objects.link(body)
+bpy.data.objects.remove(lid, do_unlink=True)
+frame(body, (0, .03, .077), (.48, .74, .32), .43)
+assert len(scene.objects) == 1
+bpy.ops.wm.save_as_mainfile(filepath=str(output / '核心舱_300mm_六个外开网钩.blend'))

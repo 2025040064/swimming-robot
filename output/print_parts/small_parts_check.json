@@ -1,0 +1,74 @@
+{
+  "lid": {
+    "vertices": 96,
+    "faces": 98,
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "dimensions_mm": [
+      174.0,
+      174.0,
+      1.5
+    ],
+    "exported": true
+  },
+  "k230": {
+    "vertices": 982,
+    "faces": 838,
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "dimensions_mm": [
+      12.0,
+      19.0,
+      62.5
+    ],
+    "exported": true
+  },
+  "net_hook": {
+    "vertices": 4068,
+    "faces": 4052,
+    "nonmanifold_edges": 48,
+    "connected_shells": 3,
+    "dimensions_mm": [
+      9.59,
+      2.0,
+      11.02
+    ],
+    "exported": false
+  },
+  "side_holder": {
+    "vertices": 160,
+    "faces": 102,
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "dimensions_mm": [
+      27.34,
+      15.03,
+      46.0
+    ],
+    "exported": true
+  },
+  "center_holder": {
+    "vertices": 192,
+    "faces": 125,
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "dimensions_mm": [
+      28.0,
+      40.5,
+      28.0
+    ],
+    "exported": true
+  },
+  "post": {
+    "vertices": 192,
+    "faces": 100,
+    "nonmanifold_edges": 0,
+    "connected_shells": 2,
+    "dimensions_mm": [
+      8.0,
+      8.0,
+      40.0
+    ],
+    "exported": false
+  }
+}

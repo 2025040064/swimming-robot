@@ -1,0 +1,35 @@
+{
+  "hook": {
+    "dimensions_mm": [
+      9.71,
+      10.99,
+      2.0
+    ],
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "faces": 258,
+    "exported": true
+  },
+  "post": {
+    "dimensions_mm": [
+      8.0,
+      8.0,
+      40.0
+    ],
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "faces": 132,
+    "exported": true
+  },
+  "prop_clamp": {
+    "dimensions_mm": [
+      44.9,
+      10.0,
+      18.25
+    ],
+    "nonmanifold_edges": 0,
+    "connected_shells": 1,
+    "faces": 219,
+    "exported": true
+  }
+}
